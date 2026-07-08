@@ -91,7 +91,12 @@ const CLOSERS = [
   "Would approach it that way again.",
 ];
 
-const STOP = new Set(["the", "a", "an", "to", "for", "of", "on", "with", "and", "or", "my", "your", "our", "is", "it", "how", "do", "i", "in", "get", "got", "work", "anyone", "else"]);
+const STOP = new Set([
+  "the", "a", "an", "to", "for", "of", "on", "with", "and", "or", "my", "your", "our", "is", "it",
+  "how", "do", "i", "in", "get", "got", "work", "anyone", "else", "finally", "really", "just",
+  "actually", "still", "even", "want", "wants", "need", "needs", "looking", "help", "worth", "hype",
+  "recommendations", "struggling", "keep", "off", "any", "some", "that", "this", "was", "are",
+]);
 
 function topicOf(post: Post): string {
   const src = (post.title || post.body).toLowerCase().replace(/[^a-z0-9 ]/g, " ");
