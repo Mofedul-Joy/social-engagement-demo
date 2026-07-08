@@ -20,3 +20,14 @@ export const PLATFORMS: { id: Platform; label: string; blurb: string }[] = [
   { id: "facebook", label: "Facebook", blurb: "Demo feed (Graph API gated)" },
   { id: "instagram", label: "Instagram", blurb: "Demo feed (API gated)" },
 ];
+
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  reddit: "Reddit",
+  facebook: "Facebook",
+  instagram: "Instagram",
+};
+
+/** A connected social account. handle is the display name, e.g. "u/pulse" or "@hon". */
+export type Connections = Record<Platform, { handle: string } | null>;
+
+export const EMPTY_CONNECTIONS: Connections = { reddit: null, facebook: null, instagram: null };

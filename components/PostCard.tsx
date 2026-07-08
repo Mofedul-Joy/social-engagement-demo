@@ -2,15 +2,10 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, ArrowUp, MessageCircle, Check, Loader2, Send, Pencil } from "lucide-react";
-import type { Platform, Post } from "@/lib/types";
+import { Sparkles, ArrowUp, MessageCircle, Check, Loader2, Send, Pencil, Link2 } from "lucide-react";
+import type { Post } from "@/lib/types";
+import { PLATFORM_LABEL } from "@/lib/types";
 import { PlatformIcon, PLATFORM_COLOR } from "./PlatformIcon";
-
-const PLATFORM_LABEL: Record<Platform, string> = {
-  reddit: "Reddit",
-  facebook: "Facebook",
-  instagram: "Instagram",
-};
 
 function fmt(n: number) {
   return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
@@ -19,22 +14,23 @@ function fmt(n: number) {
 export function PostCard({
   post,
   index,
+  connectedHandle,
+  onNeedConnect,
   onToast,
 }: {
   post: Post;
   index: number;
+  connectedHandle: string | null; // handle for THIS post's platform, or null
+  onNeedConnect: () => void;
   onToast: (msg: string) => void;
 }) {
   const color = PLATFORM_COLOR[post.platform];
-  const [comment, setComment] = useState<string>("");
+  const label = PLATFORM_LABEL[post.platform];
+  const [comment, setComment] = useState("");
   const [generating, setGenerating] = useState(false);
   const [aiTag, setAiTag] = useState<string | null>(null);
-  const [posting, setPosting] = useState<Platform | "all" | null>(null);
-  const [posted, setPosted] = useState<Record<Platform, boolean>>({
-    reddit: false,
-    facebook: false,
-    instagram: false,
-  });
+  const [posting, setPosting] = useState(false);
+  const [posted, setPosted] = useState(false);
 
   async function generate() {
     setGenerating(true);
@@ -54,25 +50,18 @@ export function PostCard({
     }
   }
 
-  async function postTo(target: Platform | "all") {
+  async function publish() {
     if (!comment.trim()) return;
-    setPosting(target);
-    await new Promise((r) => setTimeout(r, 750)); // demo: simulate publish
-    const targets: Platform[] = target === "all" ? ["reddit", "facebook", "instagram"] : [target];
-    setPosted((p) => {
-      const next = { ...p };
-      targets.forEach((t) => (next[t] = true));
-      return next;
-    });
-    setPosting(null);
-    onToast(
-      target === "all"
-        ? "Comment published to Reddit, Facebook & Instagram"
-        : `Comment posted to ${PLATFORM_LABEL[target]}`,
-    );
+    if (!connectedHandle) {
+      onNeedConnect(); // must connect the matching account first
+      return;
+    }
+    setPosting(true);
+    await new Promise((r) => setTimeout(r, 800)); // demo: simulate the publish call
+    setPosting(false);
+    setPosted(true);
+    onToast(`Comment posted to ${label} as ${connectedHandle}`);
   }
-
-  const allPosted = posted.reddit && posted.facebook && posted.instagram;
 
   return (
     <motion.article
@@ -86,10 +75,7 @@ export function PostCard({
 
       {/* header */}
       <div className="flex items-center gap-3 mb-3">
-        <div
-          className="w-9 h-9 rounded-xl grid place-items-center shrink-0"
-          style={{ background: `${color}1f`, color }}
-        >
+        <div className="w-9 h-9 rounded-xl grid place-items-center shrink-0" style={{ background: `${color}1f`, color }}>
           <PlatformIcon platform={post.platform} className="w-[18px] h-[18px]" />
         </div>
         <div className="min-w-0">
@@ -115,21 +101,15 @@ export function PostCard({
       {/* body */}
       <div className="flex-1">
         {post.title && (
-          <h3 className="text-[15px] font-semibold leading-snug mb-1.5 text-[color:var(--text)]">
-            {post.title}
-          </h3>
+          <h3 className="text-[15px] font-semibold leading-snug mb-1.5 text-[color:var(--text)]">{post.title}</h3>
         )}
         <p className="text-sm text-[color:var(--muted)] leading-relaxed line-clamp-4">{post.body}</p>
       </div>
 
       {/* stats */}
       <div className="flex items-center gap-4 mt-3 text-xs text-[color:var(--faint)] tabular-nums">
-        <span className="inline-flex items-center gap-1">
-          <ArrowUp className="w-3.5 h-3.5" /> {fmt(post.score)}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <MessageCircle className="w-3.5 h-3.5" /> {fmt(post.comments)}
-        </span>
+        <span className="inline-flex items-center gap-1"><ArrowUp className="w-3.5 h-3.5" /> {fmt(post.score)}</span>
+        <span className="inline-flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> {fmt(post.comments)}</span>
         {post.url !== "#" && (
           <a href={post.url} target="_blank" rel="noreferrer" className="ml-auto hover:text-[color:var(--text)] transition-colors">
             View original ↗
@@ -140,19 +120,11 @@ export function PostCard({
       {/* comment area */}
       <AnimatePresence initial={false}>
         {comment ? (
-          <motion.div
-            key="comment"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mt-4"
-          >
+          <motion.div key="comment" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="mt-4">
             <div className="flex items-center gap-1.5 mb-1.5 text-[11px] font-medium text-[color:var(--primary-2)]">
               <Sparkles className="w-3.5 h-3.5" />
               {aiTag === "AI" ? "AI-generated comment" : "Suggested comment"}
-              <span className="ml-auto inline-flex items-center gap-1 text-[color:var(--faint)]">
-                <Pencil className="w-3 h-3" /> editable
-              </span>
+              <span className="ml-auto inline-flex items-center gap-1 text-[color:var(--faint)]"><Pencil className="w-3 h-3" /> editable</span>
             </div>
             <textarea
               value={comment}
@@ -160,44 +132,40 @@ export function PostCard({
               rows={3}
               className="w-full text-sm rounded-xl bg-[rgba(255,255,255,0.05)] border border-[color:var(--border)] focus:border-[color:var(--primary)] outline-none px-3 py-2.5 resize-none text-[color:var(--text)] leading-relaxed"
             />
-            <div className="flex flex-wrap items-center gap-2 mt-3">
-              {(["reddit", "facebook", "instagram"] as Platform[]).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => postTo(p)}
-                  disabled={posting !== null || posted[p]}
-                  className="btn text-xs font-medium px-3 py-2 rounded-lg border inline-flex items-center gap-1.5"
-                  style={{
-                    borderColor: posted[p] ? "rgba(34,197,94,0.5)" : `${PLATFORM_COLOR[p]}55`,
-                    background: posted[p] ? "rgba(34,197,94,0.12)" : `${PLATFORM_COLOR[p]}14`,
-                    color: posted[p] ? "#4ade80" : PLATFORM_COLOR[p],
-                  }}
-                >
-                  {posting === p ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : posted[p] ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <PlatformIcon platform={p} className="w-3.5 h-3.5" />
-                  )}
-                  {posted[p] ? "Posted" : PLATFORM_LABEL[p]}
-                </button>
-              ))}
+
+            {/* single action, scoped to THIS post's platform */}
+            <div className="flex items-center gap-2 mt-3">
               <button
-                onClick={() => postTo("all")}
-                disabled={posting !== null || allPosted}
-                className="btn btn-primary text-xs font-semibold px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 ml-auto"
+                onClick={publish}
+                disabled={posting || posted}
+                className="btn text-sm font-semibold px-4 py-2.5 rounded-xl inline-flex items-center gap-2 flex-1 justify-center"
+                style={
+                  posted
+                    ? { background: "rgba(34,197,94,0.14)", color: "#4ade80", border: "1px solid rgba(34,197,94,0.4)" }
+                    : { background: color, color: "#fff", boxShadow: `0 8px 22px -10px ${color}` }
+                }
               >
-                {posting === "all" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : allPosted ? (
-                  <Check className="w-3.5 h-3.5" />
+                {posting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : posted ? (
+                  <Check className="w-4 h-4" />
+                ) : connectedHandle ? (
+                  <Send className="w-4 h-4" />
                 ) : (
-                  <Send className="w-3.5 h-3.5" />
+                  <Link2 className="w-4 h-4" />
                 )}
-                {allPosted ? "Posted everywhere" : "Post to All"}
+                {posted
+                  ? `Posted to ${label}`
+                  : connectedHandle
+                    ? `Comment as ${connectedHandle}`
+                    : `Connect ${label} to post`}
               </button>
             </div>
+            {!connectedHandle && !posted && (
+              <p className="text-[11px] text-[color:var(--faint)] mt-2">
+                This post lives on {label}. Connect your {label} account to publish the comment there.
+              </p>
+            )}
           </motion.div>
         ) : (
           <motion.button
@@ -209,13 +177,9 @@ export function PostCard({
             className="btn mt-4 w-full py-2.5 rounded-xl border border-[color:var(--border-strong)] bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] text-sm font-medium inline-flex items-center justify-center gap-2"
           >
             {generating ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Drafting comment…
-              </>
+              <><Loader2 className="w-4 h-4 animate-spin" /> Drafting comment…</>
             ) : (
-              <>
-                <Sparkles className="w-4 h-4 text-[color:var(--primary-2)]" /> Generate Comment
-              </>
+              <><Sparkles className="w-4 h-4 text-[color:var(--primary-2)]" /> Generate Comment</>
             )}
           </motion.button>
         )}

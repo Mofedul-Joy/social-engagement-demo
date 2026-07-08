@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, X, Loader2, ArrowLeft, Radio, Sparkles, Plus } from "lucide-react";
-import type { Platform, Post } from "@/lib/types";
-import { PLATFORMS } from "@/lib/types";
+import { Search, X, Loader2, ArrowLeft, Radio, Sparkles, Plus, Link2 } from "lucide-react";
+import type { Connections, Platform, Post } from "@/lib/types";
+import { PLATFORMS, EMPTY_CONNECTIONS } from "@/lib/types";
 import { PlatformIcon, PLATFORM_COLOR } from "@/components/PlatformIcon";
 import { PostCard } from "@/components/PostCard";
+import { ConnectModal } from "@/components/ConnectModal";
+
+const STORAGE_KEY = "pulse.connections.v1";
 
 const SUGGESTIONS = ["AI automation", "SaaS growth", "no-code tools", "cold email", "indie hacking"];
 
@@ -19,11 +22,30 @@ export default function Home() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [liveReddit, setLiveReddit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [connections, setConnections] = useState<Connections>(EMPTY_CONNECTIONS);
+  const [showConnect, setShowConnect] = useState(false);
+
+  // hydrate + persist connected accounts
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) setConnections({ ...EMPTY_CONNECTIONS, ...JSON.parse(raw) });
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(connections));
+    } catch {}
+  }, [connections]);
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3200);
   }, []);
+
+  const connect = (p: Platform, handle: string) => setConnections((c) => ({ ...c, [p]: { handle } }));
+  const disconnect = (p: Platform) => setConnections((c) => ({ ...c, [p]: null }));
+  const connectedCount = (Object.values(connections) as (Connections[Platform])[]).filter(Boolean).length;
 
   function addInterest(v: string) {
     const t = v.trim();
@@ -73,10 +95,22 @@ export default function Home() {
             <div className="text-[11px] text-[color:var(--faint)] -mt-0.5">Engagement Studio</div>
           </div>
         </div>
-        <span className="text-xs text-[color:var(--muted)] hidden sm:flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--green)] animate-pulse" />
-          Reddit live · Meta demo
-        </span>
+        <button
+          onClick={() => setShowConnect(true)}
+          className="btn glass rounded-xl px-3.5 py-2 text-sm font-medium inline-flex items-center gap-2 hover:border-[color:var(--border-strong)]"
+        >
+          <Link2 className="w-4 h-4 text-[color:var(--primary-2)]" />
+          {connectedCount > 0 ? (
+            <span className="flex items-center gap-1.5">
+              Accounts
+              <span className="text-[11px] rounded-full px-1.5 py-0.5" style={{ background: "rgba(34,197,94,0.16)", color: "#4ade80" }}>
+                {connectedCount} connected
+              </span>
+            </span>
+          ) : (
+            "Connect accounts"
+          )}
+        </button>
       </header>
 
       <AnimatePresence mode="wait">
@@ -270,11 +304,30 @@ export default function Home() {
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {posts.map((post, i) => (
-                  <PostCard key={post.id} post={post} index={i} onToast={flash} />
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    index={i}
+                    connectedHandle={connections[post.platform]?.handle ?? null}
+                    onNeedConnect={() => setShowConnect(true)}
+                    onToast={flash}
+                  />
                 ))}
               </div>
             )}
           </motion.section>
+        )}
+      </AnimatePresence>
+
+      {/* connect accounts modal */}
+      <AnimatePresence>
+        {showConnect && (
+          <ConnectModal
+            connections={connections}
+            onConnect={connect}
+            onDisconnect={disconnect}
+            onClose={() => setShowConnect(false)}
+          />
         )}
       </AnimatePresence>
 

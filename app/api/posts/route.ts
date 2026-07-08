@@ -5,8 +5,7 @@ import type { Platform, Post } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
-const REDDIT_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const REDDIT_UA = "web:pulse-engagement-studio:v1.0 (by /u/pulse-demo)";
 
 function timeAgo(utcSeconds: number): string {
   const s = Math.max(1, Math.floor(Date.now() / 1000 - utcSeconds));
@@ -15,16 +14,54 @@ function timeAgo(utcSeconds: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** Try Reddit's free public JSON. Returns [] on any failure (caller falls back to mock). */
+// ---- App-only OAuth token (cached ~55m) so real search works from any host ----
+let tokenCache: { token: string; exp: number } | null = null;
+async function redditAppToken(): Promise<string | null> {
+  const id = process.env.REDDIT_CLIENT_ID;
+  const secret = process.env.REDDIT_CLIENT_SECRET;
+  if (!id || !secret) return null;
+  if (tokenCache && tokenCache.exp > Date.now()) return tokenCache.token;
+  try {
+    const res = await fetch("https://www.reddit.com/api/v1/access_token", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": REDDIT_UA,
+      },
+      body: "grant_type=client_credentials",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!j.access_token) return null;
+    tokenCache = { token: j.access_token, exp: Date.now() + 55 * 60 * 1000 };
+    return j.access_token;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Real recent Reddit posts for a topic. Uses authenticated OAuth search when
+ * REDDIT_CLIENT_ID/SECRET are set (works from any host); otherwise tries the
+ * public JSON (often 403 from datacenters). Returns [] on failure → mock fallback.
+ */
 async function fetchReddit(interest: string, limit = 5): Promise<Post[]> {
-  const url = `https://www.reddit.com/search.json?q=${encodeURIComponent(
+  const token = await redditAppToken();
+  const base = token ? "https://oauth.reddit.com" : "https://www.reddit.com";
+  const url = `${base}/search${token ? "" : ".json"}?q=${encodeURIComponent(
     interest,
   )}&sort=new&t=month&limit=${limit}&type=link`;
   try {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 6000);
+    const timer = setTimeout(() => ctl.abort(), 7000);
     const res = await fetch(url, {
-      headers: { "User-Agent": REDDIT_UA, Accept: "application/json" },
+      headers: {
+        "User-Agent": REDDIT_UA,
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       signal: ctl.signal,
       cache: "no-store",
     });
