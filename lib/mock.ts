@@ -79,9 +79,9 @@ const OPENERS = [
   "Honestly the tradeoffs here matter a lot.",
 ];
 const MIDDLES = [
-  (t: string) => `for ${t} the thing that actually moved the needle for us was starting narrow and measuring before scaling.`,
-  (t: string) => `with ${t} I'd skip the shiny tools at first and nail the workflow manually once — then automate the boring parts.`,
-  (t: string) => `on ${t}, the 80/20 is usually consistency, not the specific tool. Pick one, give it two weeks.`,
+  (t: string) => `the thing that actually moved the needle for us with ${t} was starting narrow and measuring before scaling.`,
+  (t: string) => `I'd skip the shiny tools at first, nail the ${t} workflow manually once, then automate the boring parts.`,
+  (t: string) => `with ${t} the 80/20 is usually consistency, not the specific tool. Pick one and give it two weeks.`,
   (t: string) => `we saw the biggest jump on ${t} once we stopped guessing and set up a simple feedback loop.`,
 ];
 const CLOSERS = [
@@ -91,10 +91,18 @@ const CLOSERS = [
   "Would approach it that way again.",
 ];
 
+const STOP = new Set(["the", "a", "an", "to", "for", "of", "on", "with", "and", "or", "my", "your", "our", "is", "it", "how", "do", "i", "in", "get", "got", "work", "anyone", "else"]);
+
+function topicOf(post: Post): string {
+  const src = (post.title || post.body).toLowerCase().replace(/[^a-z0-9 ]/g, " ");
+  const words = src.split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+  const picked = words.slice(0, 3).join(" ").trim();
+  return picked || "this";
+}
+
 export function draftComment(post: Post): string {
-  const seedBase = post.title || post.body;
-  const r = rng(hash(post.id + seedBase));
-  const topic = (post.title || post.body).replace(/[?.!].*$/, "").split(" ").slice(-3).join(" ").toLowerCase() || "this";
+  const r = rng(hash(post.id + (post.title || post.body)));
+  const topic = topicOf(post);
   const o = OPENERS[Math.floor(r() * OPENERS.length)];
   const m = MIDDLES[Math.floor(r() * MIDDLES.length)](topic);
   const c = CLOSERS[Math.floor(r() * CLOSERS.length)];
